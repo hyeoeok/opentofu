@@ -19,7 +19,6 @@ terraform {
     use_path_style              = true
 
     # S3 conditional write(If-None-Match: *) 기반 native state lock.
-    # MinIO RELEASE.2024-08-26 이상에서 동작 → DynamoDB 불필요.
     use_lockfile = true
   }
 }
