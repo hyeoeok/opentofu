@@ -1,0 +1,21 @@
+# OpenTofu / Terraform
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+crash.log
+crash.*.log
+
+# Generated plan + variables (may contain secrets / instance-specific data)
+tfplan
+*.tfplan
+*.tfvars
+*.tfvars.json
+!example.tfvars
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,63 +1,30 @@
-variable "vsphere_user" {
-  description = "vSphere username"
+variable "instance_name" {
+  description = "OpenStack instance (server) name"
+  type        = string
 }
 
-variable "vsphere_password" {
-  description = "vSphere password"
+variable "flavor_name" {
+  description = "Nova flavor name (defines vCPU + memory)"
+  type        = string
 }
 
-variable "vsphere_server" {
-  description = "vSphere server address"
+variable "image_name" {
+  description = "Glance image name used for the boot volume"
+  type        = string
 }
 
-variable "vsphere_datacenter" {
-  description = "vSphere datacenter"
+variable "network_name" {
+  description = "Neutron network name to attach the instance to"
+  type        = string
 }
 
-variable "vsphere_datastore" {
-  description = "vSphere datastore"
+variable "boot_volume_size" {
+  description = "Boot volume size in GB (Cinder volume created from the Glance image)"
+  type        = number
 }
 
-variable "vsphere_host" {
-  description = "vShpere host"
-}
-
-variable "vsphere_network1" {
-  description = "vSphere network 1"
-}
-
-variable "vsphere_network2" {
-  description = "vSphere network 2"
-}
-
-variable "vsphere_network3" {
-  description = "vSphere network 3"
-}
-
-variable "vsphere_virtual_machine_name" {
-  description = "vSphere virtual machine name"
-}
-
-variable "vsphere_virtual_machine_cpu" {
-  description = "vSphere virtual machine cpu"
-}
-
-variable "vsphere_virtual_machine_memory" {
-  description = "vSphere virtual machine memory"
-}
-
-variable "vsphere_virtual_machine_guest_id" {
-  description = "vSphere virtual machine guest id"
-}
-
-variable "vsphere_virtual_machine_disk_size1" {
-  description = "vSphere virtual machine disk size 1"
-}
-
-variable "vsphere_virtual_machine_disk_size2" {
-  description = "vSphere virtual machine disk size 2"
-}
-
-variable "vsphere_virtual_machine_image" {
-  description = "vSphere virtual machine image"
+variable "data_volume_size" {
+  description = "Optional additional data volume size in GB. 0 means no extra volume."
+  type        = number
+  default     = 0
 }
