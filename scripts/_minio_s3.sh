@@ -155,6 +155,29 @@ s3_list_objects() {
     | sed -E 's,</?Key>,,g'
 }
 
+# Get a single object's content. Body goes to stdout.
+# Returns non-zero (and writes [s3_get_object] line to stderr) on non-2xx response.
+s3_get_object() {
+  local bucket="$1" key="$2"
+  local enc_key body_file code
+  enc_key="$(_s3_encode_key "${key}")"
+  body_file="$(mktemp)"
+  code="$(_s3_signed_request "GET" "/${bucket}/${enc_key}" "" \
+    -o "${body_file}" -w '%{http_code}')" || { rm -f "${body_file}"; return 1; }
+  case "${code}" in
+    2*)
+      cat "${body_file}"
+      rm -f "${body_file}"
+      return 0
+      ;;
+    *)
+      printf '[s3_get_object] %s -> HTTP %s\n' "${key}" "${code}" >&2
+      rm -f "${body_file}"
+      return 1
+      ;;
+  esac
+}
+
 # Delete a single object. Returns non-zero on non-2xx response.
 s3_delete_object() {
   local bucket="$1" key="$2"

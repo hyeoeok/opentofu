@@ -26,6 +26,7 @@
 ├── scripts/
 │   ├── create_vm.sh      # 대화형 입력 → tfvars 생성 → init/plan/apply
 │   ├── delete_vm.sh      # MinIO 목록에서 선택 → init → destroy → state 정리
+│   ├── list_vms.sh       # MinIO 의 state 목록을 표 형식으로 조회 (운영 가시성)
 │   ├── _minio_s3.sh      # bash + curl + openssl로 AWS V4 서명 (MinIO API 호출)
 │   └── _openstack_api.sh # bash + curl + python3로 Keystone 인증 + flavor/image/network 조회
 ├── openrc.sh             # OpenStack + MinIO 환경변수 (gitignore)
@@ -366,7 +367,65 @@ MinIO(s3://tfstate/vms/) 에 저장된 state 목록:
 
 ---
 
-## 6. 인스턴스별 state 동작 방식
+## 6. 인스턴스 목록 (`list_vms.sh`)
+
+```bash
+source openrc.sh
+./scripts/list_vms.sh
+```
+
+현재 OpenTofu 로 관리 중인 모든 인스턴스를 한 줄씩 표 형식으로 보여줍니다.
+**`tofu init` 을 호출하지 않고** MinIO 의 `terraform.tfstate` 객체를 직접 GET 해서
+outputs 섹션을 파싱하기 때문에:
+
+- 빠릅니다 (state 개수 N → HTTP GET N번)
+- 로컬 `.terraform/` 폴더를 건드리지 않아, 다른 셸에서 `create_vm.sh` / `delete_vm.sh`
+  가 동시에 진행 중이어도 영향 없음
+
+### 출력 예
+
+```
+[INFO]  총 3 개의 state 발견. 정보를 가져오는 중 ...
+
+STATE_ID                                        INSTANCE        IP               FLAVOR      IMAGE               NETWORK             BOOT  DATA  CREATED_UTC
+------------------------------------------------------------------------------------------------------------------------------------------------------
+web-01-20250504-150214-3f9a                     web-01          10.255.52.137    4C8M        rhel_9.4            10.255.52.0/24       50    21  2025-05-04 15:02:14 UTC
+web-01-20250504-153012-7c81                     web-01          10.255.52.142    4C8M        rhel_9.4            10.255.52.0/24       50     0  2025-05-04 15:30:12 UTC
+db-01-20250504-160000-0aff                      db-01           10.255.52.155    8C16M       ubuntu-22.04        10.255.52.0/24      100   500  2025-05-04 16:00:00 UTC
+
+[ OK ]  조회 완료 (3 개)
+```
+
+### 표 컬럼
+
+| 컬럼 | 출처 |
+|---|---|
+| `STATE_ID` | MinIO prefix (`vms/<state-id>/`) |
+| `INSTANCE` | `outputs.input_instance_name` |
+| `IP` | `outputs.instance_access_ip` |
+| `FLAVOR` / `IMAGE` / `NETWORK` | `outputs.input_flavor_name` / `_image_name` / `_network_name` |
+| `BOOT` / `DATA` | `outputs.input_boot_volume_size` / `_data_volume_size` (GB) |
+| `CREATED_UTC` | `state-id` 의 `<timestamp>-<rand>` 부분에서 파싱 |
+
+### 특수 케이스
+
+- **state object 가 비어있거나 GET 실패** → 그 state-id 행은 `(no state)` 로 표시되고 계속 진행
+- **구버전 state (input_* outputs 없음)** → `(n/a)` 로 채워서 표 깨짐 방지
+- **MinIO 호출 자체 실패** → `[ERROR]` 후 `exit 1` (HTTPS + 자체서명 CA 케이스 안내 포함)
+
+### 진단용 (helper 직접 호출)
+
+```bash
+source openrc.sh
+source scripts/_minio_s3.sh
+
+s3_get_object "${TF_STATE_BUCKET}" "vms/<state-id>/terraform.tfstate" \
+  | python3 -c 'import json, sys; d = json.load(sys.stdin); print(json.dumps(d.get("outputs"), indent=2, default=str))'
+```
+
+---
+
+## 7. 인스턴스별 state 동작 방식
 
 `create_vm.sh`는 매번 unique한 `state-id`(`<인스턴스명>-<UTC timestamp>-<rand4hex>`)를
 만들어 그 이름으로 MinIO에 state 디렉터리를 분리합니다.
@@ -398,7 +457,7 @@ s3_list_prefix  "${TF_STATE_BUCKET}" "vms/"                                # sta
 s3_list_objects "${TF_STATE_BUCKET}" "vms/web-01-20250504-150214-3f9a/"    # 특정 state의 객체들
 ```
 
-### 두 스크립트가 공유하는 외부 자원
+### 스크립트들이 공유하는 외부 자원
 
 ```mermaid
 flowchart LR
@@ -412,20 +471,24 @@ flowchart LR
     delete[delete_vm.sh] -->|"list/delete"| s3
     delete -->|"destroy"| os
 
+    list[list_vms.sh] -->|"list/get"| s3
+
     helper1[_openstack_api.sh] -.->|"curl + python3"| ks
     helper2[_minio_s3.sh] -.->|"curl + openssl<br/>AWS V4"| s3
 
     create -.uses.-> helper1
     create -.uses.-> helper2
     delete -.uses.-> helper2
+    list -.uses.-> helper2
 ```
 
-`delete_vm.sh`는 OpenStack 호출을 직접 하지 않고 OpenTofu provider에 위임합니다. 그래서
-`_openstack_api.sh`(Keystone REST helper)는 `create_vm.sh` 만 사용합니다.
+`delete_vm.sh` / `list_vms.sh` 는 OpenStack 호출을 직접 하지 않고 OpenTofu state(MinIO)에서
+정보를 가져오므로 `_openstack_api.sh`(Keystone REST helper)는 사용하지 않습니다.
+`create_vm.sh` 만 후보 자동표시를 위해 Keystone에 직접 접속합니다.
 
 ---
 
-## 7. 주의 사항 / 보안
+## 8. 주의 사항 / 보안
 
 - 다음 파일들은 절대 git에 들어가지 않도록 `.gitignore`에 등록되어 있습니다.
   실수로 한 번이라도 커밋되면 history에 남으니 주의하세요.
