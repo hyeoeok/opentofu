@@ -28,3 +28,9 @@ variable "data_volume_size" {
   type        = number
   default     = 0
 }
+
+variable "user_data" {
+  description = "cloud-init user data (raw string). Empty = no user data is sent to OpenStack."
+  type        = string
+  default     = ""
+}

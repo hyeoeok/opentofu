@@ -1,5 +1,6 @@
 terraform {
-  required_version = ">= 1.6.0"
+  # use_lockfile은 OpenTofu 1.10+ 에서만 지원됨.
+  required_version = ">= 1.10.0"
 
   backend "s3" {
     bucket = "tfstate"
@@ -16,5 +17,9 @@ terraform {
     skip_requesting_account_id  = true
     skip_s3_checksum            = true
     use_path_style              = true
+
+    # S3 conditional write(If-None-Match: *) 기반 native state lock.
+    # MinIO RELEASE.2024-08-26 이상에서 동작 → DynamoDB 불필요.
+    use_lockfile = true
   }
 }
